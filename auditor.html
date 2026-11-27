@@ -186,6 +186,7 @@ tr.rok:hover{background:#f0fdf6}tr.rwa:hover{background:#fffbeb}tr.rer:hover{bac
   <button class="nb" onclick="switchTab('masiva',this)">📂 Carga Masiva</button>
   <button class="nb" onclick="switchTab('historial',this)">📋 Historial</button>
   <button class="nb" onclick="switchTab('config',this)">⚙️ Configuración</button>
+  <button class="nb" onclick="switchTab('comparar',this)">🔀 Comparar Grillas</button>
 </nav>
 
 <div class="wrap">
@@ -357,7 +358,7 @@ tr.rok:hover{background:#f0fdf6}tr.rwa:hover{background:#fffbeb}tr.rer:hover{bac
             <div class="config-note">
               <strong>¿Cómo funciona la auditoría con BASE?</strong>
               Cuando un traslado tiene BASE distante, la app calcula:<br><br>
-              📍 <strong>KM Base → Origen</strong> del paciente<br>
+              📍 <strong>KM Base → Origen + Destino → Base</strong> (ida y retorno)<br>
               📍 <strong>KM Origen → Destino</strong> del paciente<br>
               📊 <strong>KM Total Google = Base + Traslado</strong><br><br>
               Este total se compara con el KM declarado por el prestador. Si hay diferencia mayor a la tolerancia configurada, se marca la alerta correspondiente.<br><br>
@@ -366,6 +367,75 @@ tr.rok:hover{background:#f0fdf6}tr.rwa:hover{background:#fffbeb}tr.rer:hover{bac
             </div>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── COMPARAR GRILLAS ── -->
+  <div class="panel" id="tab-comparar">
+    <div class="card">
+      <div class="card-head"><div class="cico">🔀</div><div><h2>Comparar Grillas</h2><p>Detectá traslados presentes en la planilla del prestador que no están registrados en Gestión, y viceversa</p></div></div>
+      <div class="card-body">
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:20px">
+          <!-- Grilla prestador -->
+          <div>
+            <div class="field-note" style="font-weight:800;font-size:13px;color:var(--gd);margin-bottom:8px">📄 Grilla del Prestador</div>
+            <div class="field-note" style="margin-bottom:10px">La misma planilla que subís al Auditor.<br>Columnas necesarias: <strong>SINIESTRO · FECHA · PASAJERO</strong></div>
+            <label class="upload-btn" for="filePrestador" style="display:inline-flex;align-items:center;gap:8px;padding:10px 18px;background:var(--grad);color:#fff;border-radius:9px;cursor:pointer;font-weight:800;font-size:13px">
+              📂 Subir planilla prestador
+              <input type="file" id="filePrestador" accept=".xlsx,.xls" style="display:none" onchange="cargarGrilla('prestador',this)">
+            </label>
+            <div id="infoPrestador" style="margin-top:10px;font-size:13px;font-weight:700;color:var(--mut)"></div>
+          </div>
+          <!-- Grilla gestión -->
+          <div>
+            <div class="field-note" style="font-weight:800;font-size:13px;color:var(--bd);margin-bottom:8px">📋 Grilla de Gestión</div>
+            <div class="field-note" style="margin-bottom:10px">El Excel del sistema de gestión (hoja <strong>2026</strong>).<br>Columnas necesarias: <strong>Siniestro · Fecha · Apellido y Nombre</strong></div>
+            <label class="upload-btn" for="fileGestion" style="display:inline-flex;align-items:center;gap:8px;padding:10px 18px;background:linear-gradient(135deg,#3a8db5,#6BB5D6);color:#fff;border-radius:9px;cursor:pointer;font-weight:800;font-size:13px">
+              📂 Subir grilla de gestión
+              <input type="file" id="fileGestion" accept=".xlsx,.xls" style="display:none" onchange="cargarGrilla('gestion',this)">
+            </label>
+            <div id="infoGestion" style="margin-top:10px;font-size:13px;font-weight:700;color:var(--mut)"></div>
+          </div>
+        </div>
+
+        <button class="btn-main" id="btnComparar" onclick="compararGrillas()" disabled style="margin-bottom:20px">🔀 Comparar ahora</button>
+
+        <!-- Resumen -->
+        <div id="resumenComparacion" style="display:none;margin-bottom:18px">
+          <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px">
+            <div class="stat ok" style="min-width:110px;border-radius:11px;padding:12px 18px;background:rgba(123,189,94,.12);border:1.5px solid #7BBD5E">
+              <div class="sv" id="cEnAmbas" style="color:#5a9640;font-size:22px">—</div>
+              <div class="sl" style="color:#5a9640">En ambas</div>
+            </div>
+            <div class="stat err" style="min-width:110px;border-radius:11px;padding:12px 18px;background:rgba(192,57,43,.08);border:1.5px solid #e08070">
+              <div class="sv" id="cSoloPrest" style="color:#c0392b;font-size:22px">—</div>
+              <div class="sl" style="color:#c0392b">Solo en prestador</div>
+            </div>
+            <div class="stat base" style="min-width:110px;border-radius:11px;padding:12px 18px;background:rgba(124,58,237,.08);border:1.5px solid #a07be0">
+              <div class="sv" id="cSoloGest" style="color:#7c3aed;font-size:22px">—</div>
+              <div class="sl" style="color:#7c3aed">Solo en gestión</div>
+            </div>
+          </div>
+
+          <!-- Tabs resultado -->
+          <div style="display:flex;gap:6px;margin-bottom:12px;border-bottom:2px solid var(--bor);padding-bottom:0">
+            <button class="nb active" id="tabCmp1" onclick="switchCmpTab('solo-prest',this)" style="font-size:13px">⚠️ Solo en prestador</button>
+            <button class="nb" id="tabCmp2" onclick="switchCmpTab('solo-gest',this)" style="font-size:13px">🔵 Solo en gestión</button>
+            <button class="nb" id="tabCmp3" onclick="switchCmpTab('en-ambas',this)" style="font-size:13px">✅ En ambas</button>
+          </div>
+
+          <div id="cmpPanelPrest" class="cmp-panel" style="display:block"></div>
+          <div id="cmpPanelGest" class="cmp-panel" style="display:none"></div>
+          <div id="cmpPanelAmbas" class="cmp-panel" style="display:none"></div>
+
+          <div style="margin-top:14px;display:flex;gap:10px">
+            <button class="btn-out" onclick="exportarComparacion('solo-prest')">⬇ Exportar "Solo en prestador"</button>
+            <button class="btn-out" onclick="exportarComparacion('solo-gest')">⬇ Exportar "Solo en gestión"</button>
+          </div>
+        </div>
+
       </div>
     </div>
   </div>
@@ -567,8 +637,8 @@ async function startAudit(){
       const kmG=parseFloat(r.km);
       await sleep(600);
 
-      // Base route
-      let kmBase=0,baseName='',baseErr=false;
+      // Base route: base→origen + destino→base (retorno)
+      let kmBase=0,kmBaseRetorno=0,baseName='',baseErr=false;
       if(hasBase){
         cBase++;
         baseName=baseCorrections[row.base]||row.base+', Argentina';
@@ -576,14 +646,19 @@ async function startAudit(){
           const rb=await getDistance(baseName,origin);
           kmBase=parseFloat(rb.km);
           await sleep(600);
+          // Retorno: destino → base
+          const rr=await getDistance(dest,baseName);
+          kmBaseRetorno=parseFloat(rr.km);
+          await sleep(600);
         }catch(e){baseErr=true;}
       }
 
-      const kmTotal=kmG+kmBase;
+      const kmBaseTotal=kmBase+kmBaseRetorno;
+      const kmTotal=kmG+kmBaseTotal;
       const isNeg=row.kmPrestador==='NEGATIVO';
       const isMin=isNeg||isNaN(parseFloat(row.kmPrestador))||row.kmPrestador==='MINIMO';
       const kmP=isMin?null:parseFloat(row.kmPrestador);
-      const kmAudit=(kmG<MIN_KM?MIN_KM:kmG)+kmBase;
+      const kmAudit=(kmG<MIN_KM?MIN_KM:kmG)+kmBaseTotal;
 
       let status,diff;
       if(isNeg){
@@ -607,7 +682,7 @@ async function startAudit(){
         }
       }
 
-      auditResults.push({...row,origin,dest,kmGoogle:kmG,kmBase,kmTotal,kmAudit,duration:r.duration,status,diff,isMin,isNeg,hasBase,baseErr,baseName});
+      auditResults.push({...row,origin,dest,kmGoogle:kmG,kmBase,kmBaseRetorno,kmBaseTotal,kmTotal,kmAudit,duration:r.duration,status,diff,isMin,isNeg,hasBase,baseErr,baseName});
     }catch(e){
       auditResults.push({...row,origin,dest,kmGoogle:null,kmBase:0,kmTotal:null,kmAudit:null,duration:'-',status:'error',diff:null,isMin:false,isNeg:false,hasBase,baseErr:false,baseName:''});
     }
@@ -659,7 +734,7 @@ function renderAudit(filter){
   tb.innerHTML=list.map(r=>{
     const rc=r.status==='ok'?'rok':r.status==='warn'?'rwa':r.status==='err'?'rer':r.hasBase?'rbas':'';
     const kmP=r.isNeg?`<span class="kv" style="color:#b45309;font-weight:800;font-size:11px">🚫 NEGATIVO</span>`:r.isMin?`<span class="kv km-">MÍNIMO</span>`:`<span class="kv kp">${r.kmPrestador} km</span>`;
-    const kmB=r.hasBase?(r.kmBase>0?`<span class="kv kb">${r.kmBase.toFixed(1)} km</span>`:`<span class="kv km-">Error</span>`):`<span class="kv km-">—</span>`;
+    const kmB=r.hasBase?(r.kmBase>0?`<span class="kv kb" title="Ida: ${r.kmBase.toFixed(1)} km + Retorno: ${(r.kmBaseRetorno||0).toFixed(1)} km">${(r.kmBaseTotal||r.kmBase).toFixed(1)} km</span>`:`<span class="kv km-">Error</span>`):`<span class="kv km-">—</span>`;
     const kmG=r.kmGoogle!==null?`<span class="kv kg">${r.kmGoogle.toFixed(1)} km</span>`:`<span class="kv km-">Error</span>`;
     const kmT=r.kmTotal!==null?`<span class="kv kg">${r.kmTotal.toFixed(1)} km</span>`:`<span class="kv km-">Error</span>`;
     const kmA=r.kmAudit!==null?`<span class="kv ka">${r.kmAudit.toFixed(1)} km</span>`:`-`;
@@ -676,11 +751,11 @@ function filterRows(f,btn){document.querySelectorAll('.fb').forEach(b=>b.classLi
 /* ── EXPORT ── */
 function exportAudit(){
   if(!auditResults.length)return;
-  const headers=['#','Fecha','Siniestro','CUIL','Pasajero','Origen','Destino','Base','KM Prestador','KM Base→Origen','KM Origen→Destino','KM Total Google','KM Auditor','Diferencia (km)','Estado'];
+  const headers=['#','Fecha','Siniestro','CUIL','Pasajero','Origen','Destino','Base','KM Prestador','KM Base (ida+retorno)','KM Origen→Destino','KM Total Google','KM Auditor','Diferencia (km)','Estado'];
   const rows=auditResults.map(r=>[
     r.idx,r.fecha,r.siniestro,r.cuil,r.pasajero,r.origin,r.dest,r.base||'',
     r.isNeg?'NEGATIVO':r.isMin?'MÍNIMO':r.kmPrestador,
-    r.kmBase>0?r.kmBase.toFixed(1):'—',
+    r.kmBase>0?(r.kmBaseTotal||r.kmBase).toFixed(1):'—',
     r.kmGoogle!==null?r.kmGoogle.toFixed(1):'Error',
     r.kmTotal!==null?r.kmTotal.toFixed(1):'Error',
     r.kmAudit!==null?r.kmAudit.toFixed(1):'—',
@@ -725,6 +800,159 @@ function toggleBase(){
   const open=content.style.display==='none';
   content.style.display=open?'block':'none';
   icon.style.transform=open?'rotate(180deg)':'rotate(0deg)';
+}
+
+/* ── COMPARAR GRILLAS ── */
+let grillaPrestador=[]; // [{siniestro, fecha, pasajero, ...}]
+let grillaGestion=[];   // [{siniestro, fecha, pasajero, ...}]
+
+function excelDateToStr(val){
+  // Convierte número serial de Excel a string YYYY-MM-DD o devuelve el string tal cual
+  if(typeof val==='number'){
+    const d=new Date(Math.round((val-25569)*86400*1000));
+    return d.toISOString().slice(0,10);
+  }
+  if(typeof val==='string') return val.trim().slice(0,10);
+  return String(val||'').trim().slice(0,10);
+}
+
+function claveTraslado(siniestro, fecha){
+  return String(siniestro||'').trim().toUpperCase()+'|'+excelDateToStr(fecha);
+}
+
+function cargarGrilla(tipo, input){
+  const file=input.files[0];
+  if(!file) return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const wb=XLSX.read(e.target.result,{type:'array'});
+
+    if(tipo==='prestador'){
+      // Misma estructura que carga masiva: col 2=siniestro, col 0=fecha, col 4=pasajero, etc.
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+      grillaPrestador=[];
+      for(let i=1;i<rows.length;i++){
+        const r=rows[i];
+        const sin=String(r[2]||'').trim();
+        const fecha=r[0];
+        const pas=String(r[4]||'').trim();
+        if(!sin) continue;
+        grillaPrestador.push({siniestro:sin,fecha:excelDateToStr(fecha),pasajero:pas,clave:claveTraslado(sin,fecha),_row:r});
+      }
+      document.getElementById('infoPrestador').innerHTML=`✅ <strong>${grillaPrestador.length}</strong> traslados cargados`;
+
+    } else {
+      // Grilla gestión: buscar hoja "2026" o la primera
+      const sheetName=wb.SheetNames.find(s=>s.trim()==='2026')||wb.SheetNames[0];
+      const ws=wb.Sheets[sheetName];
+      const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+      // Detectar encabezados
+      const headers=rows[0].map(h=>String(h).trim().toLowerCase());
+      const iSin=headers.findIndex(h=>h.includes('siniestro'));
+      const iFecha=headers.findIndex(h=>h.includes('fecha')&&!h.includes('carga'));
+      const iPas=headers.findIndex(h=>h.includes('apellido')||h.includes('nombre')||h.includes('trabajador'));
+      const iPrest=headers.findIndex(h=>h.includes('prestador'));
+      const iEmp=headers.findIndex(h=>h.includes('empresa'));
+      if(iSin<0||iFecha<0){
+        document.getElementById('infoGestion').innerHTML='⚠️ No se encontraron columnas Siniestro y Fecha en este archivo.';
+        return;
+      }
+      grillaGestion=[];
+      for(let i=1;i<rows.length;i++){
+        const r=rows[i];
+        const sin=String(r[iSin]||'').trim();
+        const fecha=r[iFecha];
+        const pas=iPas>=0?String(r[iPas]||'').trim():'';
+        const prest=iPrest>=0?String(r[iPrest]||'').trim():'';
+        const emp=iEmp>=0?String(r[iEmp]||'').trim():'';
+        if(!sin) continue;
+        grillaGestion.push({siniestro:sin,fecha:excelDateToStr(fecha),pasajero:pas,prestador:prest,empresa:emp,clave:claveTraslado(sin,fecha),_row:r});
+      }
+      document.getElementById('infoGestion').innerHTML=`✅ <strong>${grillaGestion.length}</strong> traslados cargados (hoja: <em>${sheetName}</em>)`;
+    }
+
+    // Habilitar botón si ambas grillas tienen datos
+    document.getElementById('btnComparar').disabled=!(grillaPrestador.length&&grillaGestion.length);
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function compararGrillas(){
+  const keysPrest=new Set(grillaPrestador.map(r=>r.clave));
+  const keysGest=new Set(grillaGestion.map(r=>r.clave));
+
+  const soloPrest=grillaPrestador.filter(r=>!keysGest.has(r.clave));
+  const soloGest=grillaGestion.filter(r=>!keysPrest.has(r.clave));
+  const enAmbas=grillaPrestador.filter(r=>keysGest.has(r.clave));
+
+  document.getElementById('cEnAmbas').textContent=enAmbas.length;
+  document.getElementById('cSoloPrest').textContent=soloPrest.length;
+  document.getElementById('cSoloGest').textContent=soloGest.length;
+  document.getElementById('resumenComparacion').style.display='block';
+
+  // Tabla solo en prestador
+  document.getElementById('cmpPanelPrest').innerHTML=renderTablaCmp(
+    soloPrest,'⚠️ Estos traslados están en la planilla del prestador pero NO en gestión','#c0392b',
+    ['Siniestro','Fecha','Pasajero']
+  );
+
+  // Tabla solo en gestión
+  document.getElementById('cmpPanelGest').innerHTML=renderTablaCmp(
+    soloGest,'🔵 Estos traslados están en gestión pero NO en la planilla del prestador','#7c3aed',
+    ['Siniestro','Fecha','Pasajero','Prestador','Empresa']
+  );
+
+  // Tabla en ambas
+  document.getElementById('cmpPanelAmbas').innerHTML=renderTablaCmp(
+    enAmbas,'✅ Estos traslados están en ambas grillas','#5a9640',
+    ['Siniestro','Fecha','Pasajero']
+  );
+
+  // Guardar para exportar
+  window._cmpSoloPrest=soloPrest;
+  window._cmpSoloGest=soloGest;
+  window._cmpEnAmbas=enAmbas;
+}
+
+function renderTablaCmp(lista, titulo, color, cols){
+  if(!lista.length) return `<div style="padding:20px;text-align:center;color:var(--mut);font-weight:600">Sin registros en esta categoría</div>`;
+  const colMap={'Siniestro':'siniestro','Fecha':'fecha','Pasajero':'pasajero','Prestador':'prestador','Empresa':'empresa'};
+  return `
+    <div style="font-size:13px;font-weight:700;color:${color};margin-bottom:10px">${titulo} — <strong>${lista.length}</strong> traslados</div>
+    <div style="overflow-x:auto;border-radius:10px;border:1px solid var(--bor);max-height:400px;overflow-y:auto">
+      <table style="width:100%;border-collapse:collapse;font-size:13px">
+        <thead><tr>${cols.map(c=>`<th style="padding:9px 13px;background:#f4f8fa;text-align:left;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:#4a6a7a;border-bottom:2px solid var(--bor);white-space:nowrap;position:sticky;top:0">${c}</th>`).join('')}</tr></thead>
+        <tbody>${lista.map((r,i)=>`<tr style="border-bottom:1px solid #eef3f6;background:${i%2===0?'#fff':'#fafcfd'}">
+          ${cols.map(c=>`<td style="padding:9px 13px;font-weight:600">${r[colMap[c]]||'—'}</td>`).join('')}
+        </tr>`).join('')}</tbody>
+      </table>
+    </div>`;
+}
+
+function switchCmpTab(id,el){
+  document.querySelectorAll('.cmp-panel').forEach(p=>p.style.display='none');
+  document.querySelectorAll('#tabCmp1,#tabCmp2,#tabCmp3').forEach(b=>b.classList.remove('active'));
+  const map={'solo-prest':'cmpPanelPrest','solo-gest':'cmpPanelGest','en-ambas':'cmpPanelAmbas'};
+  document.getElementById(map[id]).style.display='block';
+  el.classList.add('active');
+}
+
+function exportarComparacion(tipo){
+  const data=tipo==='solo-prest'?window._cmpSoloPrest:window._cmpSoloGest;
+  if(!data||!data.length){alert('Sin datos para exportar.');return;}
+  const rows=data.map(r=>({
+    Siniestro:r.siniestro,
+    Fecha:r.fecha,
+    Pasajero:r.pasajero,
+    Prestador:r.prestador||'',
+    Empresa:r.empresa||'',
+  }));
+  const ws=XLSX.utils.json_to_sheet(rows);
+  const wb=XLSX.utils.book_new();
+  const nombre=tipo==='solo-prest'?'Solo_en_Prestador':'Solo_en_Gestion';
+  XLSX.utils.book_append_sheet(wb,ws,nombre);
+  XLSX.writeFile(wb,`ISL_Comparacion_${nombre}_${new Date().toISOString().slice(0,10)}.xlsx`);
 }
 </script>
 </body>
